@@ -1,0 +1,15 @@
+# 服务
+SERVER_PORT=8000
+SERVER_HOST=0.0.0.0
+
+# Redis
+REDIS_HOST=172.17.0.1
+REDIS_PORT=6379
+REDIS_DB=0
+
+# RAG
+CHROMA_DB_DIR=./chroma_db
+UPLOAD_DIR=./uploads
+
+# JWT配置
+ENVIRONMENT="pro"  # 设置环境变量，区分开发和生产环境
