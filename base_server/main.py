@@ -25,7 +25,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="AI智能助手", version="1.0", lifespan=lifespan)
 
-
+# 全局异常处理
 app.add_exception_handler(Exception, global_exception_handler)
 
 # 跨域
