@@ -2,9 +2,9 @@ import router from "@/router";
 import { useUserStore } from "@/store/user";
 
 // 1. 补上你漏掉的白名单定义！
-const whiteList = ["/login", "/404", "/register"];
+const whiteList: string[] = ["/login", "/404", "/register"];
 
-router.beforeEach((to, from, next) => {
+router.beforeEach((to, _from, next) => {
   // 开启进度条（可选，没有NProgress可以删掉）
   // NProgress.start()
 

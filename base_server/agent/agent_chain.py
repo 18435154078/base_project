@@ -1,5 +1,6 @@
 from langchain.agents import create_agent
 from langchain.messages import HumanMessage, AIMessage, AIMessageChunk
+from openai import APIError, APIConnectionError, RateLimitError, AuthenticationError, BadRequestError
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from model import llm
@@ -58,18 +59,44 @@ class AgentChain:
           elif role == "assistant":
             history.append(AIMessage(content=content))
 
-        chunks = self.agent.astream({
-          'messages': history,
-        }, stream_mode="messages")
-        async for chunk in chunks:
-          if isinstance(chunk[0], AIMessageChunk):
-            if chunk[0].content:
-              response_content += chunk[0].content
-              yield f"event: CHUNK_DELTA\ndata: {json.dumps({'content': chunk[0].content}, ensure_ascii=False)}\n\n"
-            if chunk[0].additional_kwargs.get("reasoning_content", "") != "":
-              thinking_content += chunk[0].additional_kwargs['reasoning_content']
-              yield f"event: THINK_DELTA\ndata: {json.dumps({'think': chunk[0].additional_kwargs['reasoning_content']}, ensure_ascii=False)}\n\n"
-        
+        try:
+          chunks = self.agent.astream({
+            'messages': history,
+          }, stream_mode="messages")
+          async for chunk in chunks:
+            if isinstance(chunk[0], AIMessageChunk):
+              if chunk[0].content:
+                response_content += chunk[0].content
+                yield f"event: CHUNK_DELTA\ndata: {json.dumps({'content': chunk[0].content}, ensure_ascii=False)}\n\n"
+              if chunk[0].additional_kwargs.get("reasoning_content", "") != "":
+                thinking_content += chunk[0].additional_kwargs['reasoning_content']
+                yield f"event: THINK_DELTA\ndata: {json.dumps({'think': chunk[0].additional_kwargs['reasoning_content']}, ensure_ascii=False)}\n\n"
+
+        except AuthenticationError as e:
+          err_msg = f"密钥鉴权失败，请检查API Key：{str(e)}"
+          print(err_msg)
+          yield f"event: ERROR\ndata: {json.dumps({'error': err_msg}, ensure_ascii=False)}\n\n"
+        except RateLimitError as e:
+          err_msg = f"调用限流，请稍后重试：{str(e)}"
+          print(err_msg)
+          yield f"event: ERROR\ndata: {json.dumps({'error': err_msg}, ensure_ascii=False)}\n\n"
+        except BadRequestError as e:
+            # 这里包含两种高频：上下文超长 / 账户余额耗尽token用完
+          err_msg = f"请求参数异常/额度耗尽：{str(e)}"
+          print(err_msg)
+          yield f"event: ERROR\ndata: {json.dumps({'error': err_msg}, ensure_ascii=False)}\n\n"
+        except APIConnectionError as e:
+          rr_msg = f"网络连接失败，无法访问大模型服务：{str(e)}"
+          print(err_msg)
+          yield f"event: ERROR\ndata: {json.dumps({'error': err_msg}, ensure_ascii=False)}\n\n"
+        except APIError as e:
+          err_msg = f"大模型服务内部异常：{str(e)}"
+          print(err_msg)
+          yield f"event: ERROR\ndata: {json.dumps({'error': err_msg}, ensure_ascii=False)}\n\n"
+        except Exception as e:
+          err_msg = f"未知调用异常：{str(e)}"
+          print(err_msg)
+          yield f"event: ERROR\ndata: {json.dumps({'error': err_msg}, ensure_ascii=False)}\n\n"
         
         # 保存用户消息到mysql
         add_message(db, session_id, question, "user")

@@ -40,21 +40,32 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
   import { ref, watch, nextTick } from "vue";
-  import { marked } from "marked";
+  import { Marked } from "marked";
   import hljs from "highlight.js";
+  import { markedHighlight } from "marked-highlight";
   import DOMPurify from "dompurify";
   // 豆包同款浅色代码主题
   import "highlight.js/styles/github.css";
 
-  const props = defineProps({
-    sessionId: [String, Number],
-    msgList: { type: Array, default: () => [] },
-    isAiTyping: { type: Boolean, default: false },
-  });
+  interface Message {
+    id: number;
+    role: "user" | "assistant";
+    content: string;
+    thinking?: string;
+  }
 
-  const messageListRef = ref(null);
+  const props = withDefaults(
+    defineProps<{
+      sessionId?: string | number;
+      msgList?: Message[];
+      isAiTyping?: boolean;
+    }>(),
+    { msgList: () => [], isAiTyping: false },
+  );
+
+  const messageListRef = ref<HTMLElement | null>(null);
   const isUserScrollingUp = ref(false);
   // 缓存代码块折叠状态（解决流式更新 DOM 后状态丢失）
   const codeFoldCache = new Map();
@@ -67,22 +78,27 @@
   hljs.registerAliases("go", { languageName: "go" });
 
   // 2. Marked 基础配置
-  marked.setOptions({
-    gfm: true,
-    breaks: true,
-    highlight: function (code, lang) {
-      const language = hljs.getLanguage(lang) ? lang : "plaintext";
-      return hljs.highlight(code, { language }).value;
+  // 实例化marked，挂载高亮插件
+  const markedInstance = new Marked(
+    markedHighlight({
+      langPrefix: "hljs language-",
+      highlight(code: string, lang: string | undefined) {
+        const language = lang && hljs.getLanguage(lang) ? lang : "plaintext";
+        return hljs.highlight(code, { language }).value;
+      },
+    }),
+    {
+      gfm: true,
+      breaks: true,
+      pedantic: false,
     },
-    pedantic: false,
-  });
-
+  );
   // 3. 核心：解析 MD + 生成【可折叠代码块完整结构】（字符串拼接方式，无节点循环引用）
-  const renderMarkdown = (content) => {
+  const renderMarkdown = (content: string): string => {
     if (!content) return "";
 
     // 1. 先把 Markdown 解析成 HTML 字符串
-    let rawHtml = marked.parse(content);
+    let rawHtml = markedInstance.parse(content) as string;
 
     // 2. 把 HTML 字符串放到临时 div 里，方便操作
     const tempDiv = document.createElement("div");
@@ -148,12 +164,15 @@
     return DOMPurify.sanitize(rawHtml, purifyConfig);
   };
   // 4. 事件委托：统一处理 复制 / 收起展开
-  const handleCodeClick = async (e) => {
-    const target = e.target;
+  const handleCodeClick = async (event: MouseEvent) => {
+    const target = event.target as HTMLElement;
+    if (!(target instanceof HTMLElement)) return;
     const codeWrapper = target.closest(".code-wrapper");
     if (!codeWrapper) return;
 
-    const codeKey = codeWrapper.querySelector(".code-header")?.dataset.codeKey;
+    const codeKey =
+      codeWrapper.querySelector<HTMLElement>(".code-header")?.dataset.codeKey;
+    if (!codeKey) return;
 
     // 👉 折叠/展开 逻辑
     if (target.classList.contains("fold-btn")) {

@@ -5,7 +5,10 @@
  * @returns {Promise<Response>} 流式响应对象
  */
 const baseURL = import.meta.env.VITE_API_BASE_URL; // 从环境变量读取API基础URL
-export function chatStream(message, sessionId) {
+export function chatStream(
+  message: string,
+  sessionId: string | number,
+): Promise<Response> {
   console.log(typeof sessionId, sessionId); // 调试输出，确保sessionId类型正确
   // 用fetch封装流式请求（浏览器端处理流比axios更方便）
   return fetch(`${baseURL}/api/chat/stream`, {

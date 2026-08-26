@@ -1,6 +1,7 @@
 // stores/user.js
 import { defineStore } from "pinia";
 import { login } from "@/api/auth";
+import axios from "axios";
 
 export const useUserStore = defineStore("user", {
   state: () => ({
@@ -8,11 +9,11 @@ export const useUserStore = defineStore("user", {
     token_type: null,
     // ✅ 直接根据 token 初始化 isLogin，不用额外存储
     isLogin: !!sessionStorage.getItem("access_token") || false,
-    userinfo: JSON.parse(sessionStorage.getItem("userinfo")) || null,
+    userinfo: JSON.parse(sessionStorage.getItem("userinfo") || "null"),
   }),
 
   actions: {
-    async login(username, password) {
+    async login(username: string, password: string) {
       try {
         const res = await login({ username, password });
 
@@ -37,8 +38,7 @@ export const useUserStore = defineStore("user", {
 
     logout() {
       this.token = null;
-      this.userInfo = null;
-      this.username = null;
+      this.userinfo = null;
       this.isLogin = false;
 
       // ✅ 直接删除存储的 token 和 username，不用 setItem 存 isLogin
@@ -46,7 +46,7 @@ export const useUserStore = defineStore("user", {
       sessionStorage.removeItem("username");
 
       // 调用后端登出接口（可选）
-      axios.post("/api/logout");
+      void axios.post("/api/auth/logout");
     },
   },
 });

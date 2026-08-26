@@ -20,7 +20,7 @@ const router = createRouter({
 router.beforeEach((to, from, next) => {
   const userStore = useUserStore();
   if (to.meta.requiresAuth && !userStore.token) {
-    next("/auth");
+    next("/login");
   } else {
     next();
   }

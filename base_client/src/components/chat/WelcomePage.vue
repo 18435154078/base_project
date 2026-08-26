@@ -18,7 +18,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
   const suggestions = [
     "资讯：谷歌资深工程师开源 agent-skills 获 45.4k Star",
     "未来 5 年哪些行业可能迎来爆发？",
@@ -32,7 +32,7 @@
   ];
 
   // 向父组件发送消息事件
-  defineEmits(["send"]);
+  defineEmits<{ send: [text: string] }>();
 </script>
 
 <style scoped>

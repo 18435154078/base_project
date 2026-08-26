@@ -57,7 +57,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
   import { ref } from "vue";
   import { useRouter } from "vue-router";
   import { useUserStore } from "@/store/user";
@@ -67,7 +67,7 @@
   const userStore = useUserStore();
 
   // 状态管理
-  const type = ref("login");
+  const type = ref<"login" | "register">("login");
   const loading = ref(false);
   const form = ref({
     username: "",
@@ -75,7 +75,7 @@
     confirmPassword: "",
   });
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (): Promise<void> => {
     loading.value = true;
     try {
       if (type.value === "login") {
@@ -101,14 +101,19 @@
           username: form.value.username,
           password: form.value.password,
         };
-        await register(registerData);
-
-        alert("注册成功，请登录！");
-        form.value = { username: "", password: "", confirmPassword: "" };
-        type.value = "login";
+        const res = await register(registerData);
+        if (res?.code === 200) {
+          alert("注册成功，请登录！");
+          form.value = { username: "", password: "", confirmPassword: "" };
+          type.value = "login";
+        } else {
+          alert(res?.msg || "注册失败");
+        }
       }
-    } catch (err) {
-      const errMsg = err.response?.data?.detail || "操作失败，请重试";
+    } catch (err: unknown) {
+      const errMsg =
+        (err as { response?: { data?: { detail?: string } } }).response?.data
+          ?.detail || "操作失败，请重试";
       alert(errMsg);
       console.error("操作失败：", err);
     } finally {

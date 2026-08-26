@@ -16,11 +16,11 @@
           :key="session.id"
           class="session-item"
           :class="{ active: session.id === Number(chatStore.currentSessionId) }"
-          @click="switchSession(session.id)">
+          @click="switchSession(String(session.id))">
           <div class="session-title">{{ session.title }}</div>
           <button
             class="delete-btn"
-            @click.stop="handleDeleteSession(session.id)"
+            @click.stop="handleDeleteSession(String(session.id))"
             title="删除会话">
             ×
           </button>
@@ -92,7 +92,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
   import { ref, watch, onMounted, nextTick } from "vue";
   import { useRoute, useRouter } from "vue-router";
   import { useChatStore } from "@/store/chat";
@@ -107,6 +107,8 @@
   import { getMessageList } from "@/api/message";
   import WelcomePage from "@/components/chat/WelcomePage.vue";
   import SessionPage from "@/components/chat/SessionPage.vue";
+  import type { ChatMessage } from "@/store/chat";
+  import type { ChatSession } from "@/api/session";
 
   const route = useRoute();
   const router = useRouter();
@@ -114,17 +116,17 @@
   const userStore = useUserStore();
 
   // 状态管理
-  const loading = ref(false);
-  const loadingList = ref(false);
-  const inputText = ref("");
-  const textareaRef = ref(null);
+  const loading = ref<boolean>(false);
+  const loadingList = ref<boolean>(false);
+  const inputText = ref<string>("");
+  const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
   // 对话状态
-  const msgList = ref([]);
+  const msgList = ref<ChatMessage[]>([]);
   const isAiTyping = ref(false);
 
   // 滚动容器ref
-  const scrollWrap = ref(null);
+  const scrollWrap = ref<HTMLDivElement | null>(null);
   // 自动滚动开关：true=流式自动触底；false=用户上滑锁定，不再自动滚
   const isAutoScroll = ref(true);
 
@@ -135,7 +137,11 @@
   watch(
     () => route.params.session_id,
     (newId) => {
-      chatStore.setCurrentSessionId(newId || null);
+      if (typeof newId === "string") {
+        chatStore.setCurrentSessionId(newId);
+      } else {
+        chatStore.setCurrentSessionId(null);
+      }
       msgList.value = [];
     },
     { immediate: true },
@@ -176,13 +182,17 @@
     loadingList.value = true;
     try {
       const res = await getSessionList(userStore.userinfo.id);
+      const raw = route.params.session_id;
+      const session_id: string | null = Array.isArray(raw)
+        ? (raw[0] ?? null)
+        : raw;
       chatStore.sessionList = res.data || res;
       const isValidSession = await validateSession(
-        route.params.session_id,
+        session_id,
         userStore.userinfo.id,
       );
       if (isValidSession) {
-        switchSession(route.params.session_id);
+        switchSession(session_id);
       } else {
         chatStore.setCurrentSessionId(null);
         router.replace("/chat");
@@ -201,9 +211,10 @@
     if (!userStore.userinfo?.id) return;
     loading.value = true;
     try {
-      const { data: newSession } = await createSession(userStore.userinfo.id);
+      const res = await createSession(userStore.userinfo.id);
+      if (!res?.data || !res.data.id) throw new Error("会话数据异常");
       await fetchSessionList();
-      switchSession(newSession.id);
+      switchSession(String(res.data.id));
     } catch (error) {
       console.error("创建会话失败:", error);
       alert("创建会话失败，请重试");
@@ -215,14 +226,14 @@
   /**
    * 删除会话
    */
-  async function handleDeleteSession(sessionId) {
+  async function handleDeleteSession(sessionId: string) {
     const confirmDelete = confirm("确定删除该会话？");
     if (!confirmDelete) return;
     if (!userStore.userinfo?.id) return;
     try {
       await deleteSession(sessionId, userStore.userinfo.id);
       await fetchSessionList();
-      if (Number(chatStore.currentSessionId) === sessionId) {
+      if (chatStore.currentSessionId === sessionId) {
         router.push("/chat");
       }
       alert("会话删除成功！");
@@ -235,7 +246,7 @@
   /**
    * 切换会话
    */
-  async function switchSession(sessionId) {
+  async function switchSession(sessionId: string) {
     await router.push(`/chat/${sessionId}`);
     chatStore.setCurrentSessionId(sessionId);
     msgList.value = chatStore.getCurrentMessages(sessionId);
@@ -251,7 +262,7 @@
   /**
    * 验证会话ID
    */
-  async function validateSession(sessionId, userId) {
+  async function validateSession(sessionId: string, userId: number) {
     if (!sessionId || isNaN(Number(sessionId))) return false;
     try {
       await checkSession(sessionId, userId);
@@ -263,7 +274,7 @@
   }
 
   // 快捷提问
-  function handleSuggestionClick(text) {
+  function handleSuggestionClick(text: string) {
     inputText.value = text;
     handleSendMessage();
   }
@@ -275,9 +286,9 @@
 
     if (!chatStore.currentSessionId) {
       try {
-        const newSession = await createSession(userStore.userinfo.id);
+        const { data: newSession } = await createSession(userStore.userinfo.id);
         await fetchSessionList();
-        switchSession(newSession.id);
+        switchSession(String(newSession.id));
         nextTick(() => {
           pushUserMessage(text);
         });
@@ -291,7 +302,7 @@
   }
 
   // SSE流式处理核心（修复DONE逻辑、恢复异常捕获）
-  async function pushUserMessage(text) {
+  async function pushUserMessage(text: string) {
     const sessionId = chatStore.currentSessionId || "default_session";
     // 用户消息入队
     msgList.value.push({
@@ -319,7 +330,9 @@
     try {
       const response = await chatStream(text, String(sessionId));
       if (!response.ok) throw new Error(`请求失败，状态码：${response.status}`);
-
+      if (!response.body) {
+        throw new Error("响应body为空，无法读取流");
+      }
       const reader = response.body.getReader();
       const decoder = new TextDecoder("utf-8");
 
@@ -363,21 +376,19 @@
           switch (eventType) {
             case "THINK_DELTA":
               aiMsg.thinking += parsed.think;
-              if (!hasShowText.value) {
-                hasShowText.value = true;
-                isAiTyping.value = false;
-              }
-              scrollToBottom();
               break;
             case "CHUNK_DELTA":
               aiMsg.content += parsed.content;
-              if (!hasShowText.value) {
-                hasShowText.value = true;
-                isAiTyping.value = false;
-              }
-              scrollToBottom();
+              break;
+            case "ERROR":
+              aiMsg.content += parsed.error;
               break;
           }
+          if (!hasShowText.value) {
+            hasShowText.value = true;
+            isAiTyping.value = false;
+          }
+          scrollToBottom();
         }
       }
     } catch (error) {

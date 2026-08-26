@@ -43,13 +43,22 @@ class LoginResponse(BaseModel):
     userinfo: dict = Field(..., description="用户信息", example={"username": "testuser", "userid": 1})
 
 
-@router.post("/register", response_model=dict, status_code=status.HTTP_201_CREATED)
+class RegisterResponse(BaseModel):
+    content: str = Field(..., description="注册结果")
+    username: str = Field(..., description="注册的用户名")
+
+
+@router.post("/register", response_model=ApiResponse[RegisterResponse], status_code=status.HTTP_201_CREATED)
 async def register(user_request: userReqest, db: Session = Depends(get_db)):
     """用户注册接口：写入数据库+密码加密"""
     # 检查用户名是否已存在
     existing_user = db.query(User).filter(User.username == user_request.username).first()
     if existing_user:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already registered")
+        return ApiResponse(
+            code=status.HTTP_400_BAD_REQUEST,
+            msg="Username already registered",
+            data=None
+        )
     
     # 创建新用户对象，密码加密
     new_user = User(
@@ -61,7 +70,12 @@ async def register(user_request: userReqest, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(new_user)
 
-    return {"detail": "注册成功，请登录", "username": new_user.username}
+    return ApiResponse(
+        data=RegisterResponse(
+            content="注册成功",
+            username=user_request.username
+        )
+    )
 
 
 
